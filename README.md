@@ -65,4 +65,4 @@ Never commit `secrets.properties`, signing keys, passwords, or built APK files. 
 
 ## Version
 
-The current project version is **1.6.1**. The minimum supported Android version is **7.0 (API 24)**.
+The current project version is **2.0**. The minimum supported Android version is **7.0 (API 24)**.

@@ -6,6 +6,15 @@
 
 -keep class com.example.meteomate.data.model.** { *; }
 
+# Gson persists these UI models in the offline forecast cache.
+-keep class com.example.meteomate.ui.screen.WeatherState { *; }
+-keep class com.example.meteomate.ui.screen.AirQualitySnapshot { *; }
+-keep class com.example.meteomate.ui.screen.ModelComparisonItem { *; }
+-keep class com.example.meteomate.ui.screen.DailyForecastItem { *; }
+-keep class com.example.meteomate.ui.screen.HourlyForecastItem { *; }
+-keep class com.example.meteomate.ui.screen.PrecipitationNowcastItem { *; }
+-keep enum com.example.meteomate.data.WindModel { *; }
+
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class *
 -dontwarn androidx.room.paging.**

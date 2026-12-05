@@ -6,6 +6,7 @@ import com.example.meteomate.data.PressureUnit
 import com.example.meteomate.data.SettingsDataStore
 import com.example.meteomate.data.TemperatureUnit
 import com.example.meteomate.data.DisplayMode
+import com.example.meteomate.data.ThemeMode
 import com.example.meteomate.data.CardOrder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,6 +31,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setPressureUnit(unit: PressureUnit) {
         viewModelScope.launch { settingsDataStore.setPressureUnit(unit) }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { settingsDataStore.setThemeMode(mode) }
     }
 
     fun setDisplayMode(mode: DisplayMode) {

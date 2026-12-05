@@ -2,9 +2,6 @@ package com.example.meteomate.ui.component
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,24 +12,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
+import com.example.meteomate.ui.theme.LocalNeoDark
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
@@ -53,6 +51,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun WeatherCompanionHero(
     temperature: Double,
@@ -69,117 +68,123 @@ fun WeatherCompanionHero(
     onToggleFavorite: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var mood by remember(weatherCode) { mutableIntStateOf(0) }
-    var selectedHint by remember { mutableStateOf<String?>(null) }
-    val characterInteraction = remember { MutableInteractionSource() }
-    val messages = listOf(
-        companionMessage(weatherCode, temperature),
-        "Я сверяю небо с прогнозом — всё под контролем.",
-        "Щекотно! Погоду быстрее не переключить, но я стараюсь."
-    )
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(34.dp))
-            .background(Brush.linearGradient(companionGradient(weatherCode), Offset.Zero, Offset(900f, 1100f)))
-            .padding(20.dp)
+    var selectedHint by remember(
+        locationName, weatherCode, temperature, feelsLike, humidity, windSpeed, precipitationProbability
+    ) { mutableStateOf<String?>(null) }
+    val ink = MaterialTheme.colorScheme.onSurface
+    val dark = LocalNeoDark.current
+    val shadow = if (dark) Color(0xFF0C111A) else Color(0xFFB7B9C9)
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier.fillMaxWidth().padding(horizontal = 16.dp)
     ) {
-        Column(Modifier.fillMaxWidth()) {
+        val compactCharacter = maxWidth < 340.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .shadow(5.dp, RoundedCornerShape(28.dp),
+                    ambientColor = shadow, spotColor = shadow)
+                .clip(RoundedCornerShape(28.dp))
+                .background(Brush.linearGradient(companionGradient(weatherCode, dark)))
+                .padding(16.dp)
+        ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     locationName,
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
+                    color = ink,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
+                if (compactCharacter) WeatherCharacterIcon(weatherCode, isDay, Modifier.size(36.dp))
                 IconButton(onClick = onToggleFavorite) {
                     Icon(
-                        if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         if (isFavorite) stringResource(R.string.remove_favorite) else stringResource(R.string.add_to_favorites),
-                        tint = if (isFavorite) Color(0xFFFFCCD5) else Color.White.copy(alpha = .8f)
+                        tint = if (isFavorite) (if (dark) Color(0xFFFFA9CB) else Color(0xFF9C456B)) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-
-            Box(
-                Modifier.width(225.dp).clip(RoundedCornerShape(22.dp))
-                    .background(Color.White.copy(alpha = .16f)).padding(14.dp)
+            Row(
+                Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(messages[mood % messages.size], color = Color.White, fontWeight = FontWeight.Medium)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        TemperatureFormatter.format(temperature, temperatureUnit),
+                        color = ink, fontSize = 54.sp, lineHeight = 60.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = (-2).sp
+                    )
+                    Text(
+                        "Ощущается как ${TemperatureFormatter.format(feelsLike, temperatureUnit)}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+                if (!compactCharacter) WeatherCharacterIcon(weatherCode, isDay, Modifier.size(88.dp))
             }
-
-            Spacer(Modifier.height(26.dp))
-            Text(
-                TemperatureFormatter.format(temperature, temperatureUnit),
-                color = Color.White,
-                fontSize = 68.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-2).sp
-            )
-            Text(
-                "Ощущается как ${TemperatureFormatter.format(feelsLike, temperatureUnit)}",
-                color = Color.White.copy(alpha = .68f),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
             Text(
                 weatherDescription.replaceFirstChar { it.uppercase() },
-                color = Color.White,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 16.dp)
+                color = ink, style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp)
             )
             Text(
                 precipitationSummary(weatherCode, precipitationProbability),
-                color = Color.White.copy(alpha = .92f),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 4.dp)
             )
-
-            Row(
-                Modifier.fillMaxWidth().padding(top = 18.dp).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                HintChip("Когда гулять?") { selectedHint = walkingAdvice(weatherCode, precipitationProbability, windSpeed) }
-                HintChip("Нужен зонт?") { selectedHint = umbrellaAdvice(weatherCode, precipitationProbability) }
-                HintChip("Совет на день") { selectedHint = comfortAdvice(feelsLike, humidity, windSpeed) }
+                HintChip("Когда гулять?", selectedHint == walkingAdvice(weatherCode, precipitationProbability, windSpeed)) {
+                    selectedHint = walkingAdvice(weatherCode, precipitationProbability, windSpeed)
+                }
+                HintChip("Нужен зонт?", selectedHint == umbrellaAdvice(weatherCode, precipitationProbability)) {
+                    selectedHint = umbrellaAdvice(weatherCode, precipitationProbability)
+                }
+                HintChip("Совет на день", selectedHint == comfortAdvice(feelsLike, humidity, windSpeed)) {
+                    selectedHint = comfortAdvice(feelsLike, humidity, windSpeed)
+                }
             }
-
             selectedHint?.let { hint ->
-                Box(
-                    Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(20.dp))
-                        .background(Color.White.copy(alpha = .13f)).clickable { selectedHint = null }.padding(14.dp)
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = .92f))
+                        .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("✦  $hint", color = Color.White)
+                    Text(hint, color = ink, style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f))
+                    IconButton(onClick = { selectedHint = null }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Закрыть совет", tint = ink)
+                    }
                 }
             }
         }
-
-        MeteoMateCharacter(
-            weatherCode,
-            isDay,
-            Modifier.align(Alignment.TopEnd).padding(top = 96.dp).size(142.dp).clickable(
-                interactionSource = characterInteraction,
-                indication = null
-            ) { mood++ }
-        )
     }
 }
 
 @Composable
-private fun HintChip(label: String, onClick: () -> Unit) {
-    Box(
-        Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .16f))
-            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp)
-    ) { Text(label, color = Color.White, fontWeight = FontWeight.Medium) }
+private fun HintChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    androidx.compose.material3.FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, style = MaterialTheme.typography.labelLarge) },
+        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .83f),
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+        )
+    )
 }
 
 @Composable
-private fun MeteoMateCharacter(weatherCode: Int, isDay: Boolean, modifier: Modifier) {
+fun WeatherCharacterIcon(weatherCode: Int, isDay: Boolean, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         when {
             weatherCode == 800 && isDay -> drawSunCharacter()
@@ -212,7 +217,7 @@ private fun DrawScope.drawSunCharacter() {
     }
     drawCircle(Color(0xFFFFD45A).copy(alpha = .22f), radius * 1.28f, c)
     drawCircle(Color(0xFFFFD45A), radius, c)
-    drawFriendlyFace(c, radius)
+    drawFriendlyFace(c, radius, FaceMood.HAPPY)
 }
 
 private fun DrawScope.drawMoonCharacter() {
@@ -222,7 +227,7 @@ private fun DrawScope.drawMoonCharacter() {
     drawCircle(Color(0xFFFFE9A9), radius, c)
     drawCircle(Color(0xFF31529A), radius * .84f, Offset(c.x + radius * .46f, c.y - radius * .18f))
     val faceCenter = Offset(c.x - radius * .18f, c.y + radius * .08f)
-    drawFriendlyFace(faceCenter, radius * .72f)
+    drawFriendlyFace(faceCenter, radius * .72f, FaceMood.SLEEPY)
     drawCircle(Color.White.copy(alpha = .9f), radius * .055f, Offset(size.width * .80f, size.height * .20f))
     drawCircle(Color.White.copy(alpha = .65f), radius * .035f, Offset(size.width * .72f, size.height * .08f))
 }
@@ -241,7 +246,13 @@ private fun DrawScope.drawCloudCharacter(decoration: CloudDecoration) {
     drawCircle(cloud, size.minDimension * .22f, Offset(size.width * .39f, size.height * .40f))
     drawCircle(cloud, size.minDimension * .27f, Offset(size.width * .59f, size.height * .35f))
     drawCircle(cloud, size.minDimension * .18f, Offset(size.width * .76f, size.height * .48f))
-    drawFriendlyFace(Offset(size.width * .53f, size.height * .53f), size.minDimension * .25f)
+    val faceMood = when (decoration) {
+        CloudDecoration.RAIN -> FaceMood.WORRIED
+        CloudDecoration.SNOW -> FaceMood.SURPRISED
+        CloudDecoration.THUNDER -> FaceMood.DETERMINED
+        CloudDecoration.NONE -> FaceMood.CALM
+    }
+    drawFriendlyFace(Offset(size.width * .53f, size.height * .53f), size.minDimension * .25f, faceMood)
 
     when (decoration) {
         CloudDecoration.RAIN -> listOf(.32f, .52f, .72f).forEach { x ->
@@ -274,45 +285,60 @@ private fun DrawScope.drawFogCharacter() {
     drawRoundRect(fog, Offset(size.width * .18f, size.height * .27f), Size(size.width * .64f, size.height * .18f), CornerRadius(40f))
     drawRoundRect(fog.copy(alpha = .92f), Offset(size.width * .10f, size.height * .49f), Size(size.width * .76f, size.height * .18f), CornerRadius(40f))
     drawRoundRect(fog.copy(alpha = .75f), Offset(size.width * .25f, size.height * .71f), Size(size.width * .62f, size.height * .15f), CornerRadius(40f))
-    drawFriendlyFace(Offset(size.width * .50f, size.height * .53f), size.minDimension * .23f)
+    drawFriendlyFace(Offset(size.width * .50f, size.height * .53f), size.minDimension * .23f, FaceMood.SLEEPY)
 }
 
-private fun DrawScope.drawFriendlyFace(center: Offset, scale: Float) {
-    val ink = Color(0xFF26323D)
-    val eyeWidth = scale * .19f
-    val eyeHeight = scale * .31f
-    val eyeY = center.y - scale * .17f
-    listOf(center.x - scale * .30f, center.x + scale * .11f).forEach { eyeX ->
-        drawRoundRect(ink, Offset(eyeX, eyeY), Size(eyeWidth, eyeHeight), CornerRadius(eyeWidth))
-        drawCircle(Color.White.copy(alpha = .72f), eyeWidth * .16f, Offset(eyeX + eyeWidth * .65f, eyeY + eyeHeight * .24f))
+private enum class FaceMood { HAPPY, CALM, WORRIED, SURPRISED, DETERMINED, SLEEPY }
+
+private fun DrawScope.drawFriendlyFace(center: Offset, scale: Float, mood: FaceMood) {
+    val ink = Color(0xFF625866)
+    val stroke = 2.dp.toPx()
+    val eyeY = center.y - scale * .14f
+    listOf(center.x - scale * .25f, center.x + scale * .25f).forEach { eyeX ->
+        if (mood == FaceMood.SLEEPY) {
+            drawArc(ink, 5f, 170f, false, Offset(eyeX - scale * .09f, eyeY),
+                Size(scale * .18f, scale * .09f), style = Stroke(stroke, cap = StrokeCap.Round))
+        } else {
+            drawLine(ink, Offset(eyeX, eyeY), Offset(eyeX, eyeY + scale * .10f), stroke, StrokeCap.Round)
+        }
     }
-    drawCircle(Color(0xFFFF9AAE).copy(alpha = .42f), scale * .10f, Offset(center.x - scale * .43f, center.y + scale * .18f))
-    drawCircle(Color(0xFFFF9AAE).copy(alpha = .42f), scale * .10f, Offset(center.x + scale * .43f, center.y + scale * .18f))
-    drawArc(
-        ink, 18f, 144f, false,
-        Offset(center.x - scale * .23f, center.y + scale * .02f),
-        Size(scale * .46f, scale * .34f),
-        style = Stroke(scale * .075f, cap = StrokeCap.Round)
-    )
+    // Understated blush and fine linework: a weather character, not a pastry.
+    drawCircle(Color(0xFFD97C9B).copy(alpha = .24f), scale * .105f, Offset(center.x - scale * .42f, center.y + scale * .18f))
+    drawCircle(Color(0xFFD97C9B).copy(alpha = .24f), scale * .105f, Offset(center.x + scale * .42f, center.y + scale * .18f))
+    when (mood) {
+        FaceMood.SURPRISED -> drawCircle(ink, scale * .11f,
+            Offset(center.x, center.y + scale * .27f), style = Stroke(stroke))
+        FaceMood.CALM -> drawLine(ink, Offset(center.x - scale * .12f, center.y + scale * .24f),
+            Offset(center.x + scale * .12f, center.y + scale * .24f), stroke, StrokeCap.Round)
+        FaceMood.DETERMINED -> {
+            drawLine(ink, Offset(center.x - scale * .17f, center.y + scale * .24f),
+                Offset(center.x + scale * .17f, center.y + scale * .24f), stroke, StrokeCap.Round)
+            drawLine(ink, Offset(center.x - scale * .35f, eyeY - scale * .12f),
+                Offset(center.x - scale * .18f, eyeY - scale * .05f), stroke, StrokeCap.Round)
+            drawLine(ink, Offset(center.x + scale * .35f, eyeY - scale * .12f),
+                Offset(center.x + scale * .18f, eyeY - scale * .05f), stroke, StrokeCap.Round)
+        }
+        FaceMood.WORRIED -> drawArc(ink, 202f, 136f, false,
+            Offset(center.x - scale * .19f, center.y + scale * .19f),
+            Size(scale * .38f, scale * .20f), style = Stroke(stroke, cap = StrokeCap.Round))
+        FaceMood.HAPPY, FaceMood.SLEEPY -> drawArc(ink, 18f, 144f, false,
+            Offset(center.x - scale * .23f, center.y + scale * .02f),
+            Size(scale * .46f, scale * .34f), style = Stroke(stroke, cap = StrokeCap.Round))
+    }
 }
 
-private fun companionGradient(code: Int) = when (code) {
-    in 200..232 -> listOf(Color(0xFF351C75), Color(0xFF1C4D8E), Color(0xFF152A52))
-    in 500..531 -> listOf(Color(0xFF146C94), Color(0xFF1A4A76), Color(0xFF182A55))
-    in 600..622 -> listOf(Color(0xFF4A79A8), Color(0xFF4668A5), Color(0xFF263E73))
-    800 -> listOf(Color(0xFF246BCE), Color(0xFF3865C8), Color(0xFF183A83))
-    else -> listOf(Color(0xFF286A8F), Color(0xFF395EAA), Color(0xFF24356E))
-}
-
-private fun companionMessage(code: Int, temperature: Double) = when {
-    code in 200..232 -> "Гром сегодня серьёзный. Я бы выбрал уютный маршрут."
-    code in 500..531 -> "Собрал для тебя все капли. Зонт пригодится."
-    code in 600..622 -> "Снег меняет город — и время в пути тоже."
-    code in 700..799 -> "Видимость капризничает. Двигайся без спешки."
-    temperature >= 30 -> "Жарко даже мне. Вода и тень сегодня лучшие союзники."
-    temperature <= -10 -> "Мороз проверяет характер. Утепляйся основательно."
-    code == 800 -> "Небо открыто. Хороший день, чтобы выйти наружу."
-    else -> "Я слежу за небом, пока ты планируешь день."
+private fun companionGradient(code: Int, dark: Boolean): List<Color> = if (dark) when (code) {
+    in 200..232 -> listOf(Color(0xFF39354D), Color(0xFF2C3043), Color(0xFF232A39))
+    in 500..531 -> listOf(Color(0xFF304652), Color(0xFF293C4A), Color(0xFF222E3E))
+    in 600..622 -> listOf(Color(0xFF405066), Color(0xFF354255), Color(0xFF293445))
+    800 -> listOf(Color(0xFF484052), Color(0xFF393646), Color(0xFF2B3040))
+    else -> listOf(Color(0xFF354849), Color(0xFF2D3C43), Color(0xFF273341))
+} else when (code) {
+    in 200..232 -> listOf(Color(0xFFE8E6F2), Color(0xFFDADAF0), Color(0xFFD0D4E7))
+    in 500..531 -> listOf(Color(0xFFE6F1F2), Color(0xFFDDECF0), Color(0xFFD0E2E9))
+    in 600..622 -> listOf(Color(0xFFF6F7FB), Color(0xFFE9EDF6), Color(0xFFDCE4F3))
+    800 -> listOf(Color(0xFFF8EADC), Color(0xFFF4E2D2), Color(0xFFEBD9CB))
+    else -> listOf(Color(0xFFEAF1E9), Color(0xFFE1EBE3), Color(0xFFD7E3DD))
 }
 
 private fun precipitationSummary(code: Int, probability: Double) = when {

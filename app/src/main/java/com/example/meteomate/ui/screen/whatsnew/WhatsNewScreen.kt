@@ -3,6 +3,12 @@ package com.example.meteomate.ui.screen.whatsnew
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Dashboard
+import com.example.meteomate.ui.component.NeoSurface
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,7 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,13 +51,9 @@ fun WhatsNewScreen(
 ) {
     BackHandler(enabled = automatic, onBack = onClose)
     val features = listOf(
-        Triple("🔔", stringResource(R.string.whats_new_notifications_title), stringResource(R.string.whats_new_notifications_description)),
-        Triple("💨", stringResource(R.string.whats_new_wind_models_title), stringResource(R.string.whats_new_wind_models_description)),
-        Triple("☀️", stringResource(R.string.whats_new_uv_title), stringResource(R.string.whats_new_uv_description)),
-        Triple("📷", stringResource(R.string.whats_new_golden_hour_title), stringResource(R.string.whats_new_golden_hour_description)),
-        Triple("🏆", stringResource(R.string.whats_new_records_title), stringResource(R.string.whats_new_records_description)),
-        Triple("🧲", stringResource(R.string.whats_new_geomagnetic_title), stringResource(R.string.whats_new_geomagnetic_description)),
-        Triple("▣", stringResource(R.string.whats_new_widget_title), stringResource(R.string.whats_new_widget_description))
+        Triple(Icons.Rounded.DarkMode, stringResource(R.string.whats_new_dark_title), stringResource(R.string.whats_new_dark_description)),
+        Triple(Icons.Rounded.Palette, stringResource(R.string.whats_new_icons_title), stringResource(R.string.whats_new_icons_description)),
+        Triple(Icons.Rounded.Dashboard, stringResource(R.string.whats_new_design_title), stringResource(R.string.whats_new_design_description))
     )
 
     Scaffold(
@@ -62,7 +64,7 @@ fun WhatsNewScreen(
                     if (!automatic) {
                         IconButton(onClick = onClose) {
                             Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
+                                Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = stringResource(R.string.back)
                             )
                         }
@@ -72,11 +74,7 @@ fun WhatsNewScreen(
             )
         },
         containerColor = Color.Transparent,
-        modifier = Modifier.background(
-            Brush.verticalGradient(
-                listOf(ClearDayTop, ClearDayTop.copy(alpha = 0.86f), ClearDayBottom)
-            )
-        )
+        modifier = Modifier.background(MaterialTheme.colorScheme.background)
     ) { padding ->
         Column(
             modifier = Modifier
@@ -100,13 +98,17 @@ fun WhatsNewScreen(
                 modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
             )
 
-            features.forEach { (emoji, title, description) ->
+            features.forEach { (icon, title, description) ->
                 LiquidGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(text = emoji, style = MaterialTheme.typography.headlineSmall)
+                        NeoSurface(modifier = Modifier.size(48.dp), radius = 14.dp) {
+                            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                Icon(icon, contentDescription = null, modifier = Modifier.size(25.dp), tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = title,

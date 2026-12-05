@@ -30,13 +30,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,6 +65,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -83,6 +85,7 @@ import com.example.meteomate.ui.component.MoonPhaseSection
 import com.example.meteomate.ui.component.SunArcGraph
 import com.example.meteomate.ui.component.SolarFeaturesCard
 import com.example.meteomate.ui.component.WeatherCompanionHero
+import com.example.meteomate.ui.component.NeoSurface
 import com.example.meteomate.ui.component.HourlyForecastRow
 import com.example.meteomate.ui.component.HealthEnvironmentSection
 import com.example.meteomate.ui.component.WeatherBackgroundAnimation
@@ -90,6 +93,7 @@ import com.example.meteomate.ui.component.WeatherFactsSection
 import com.example.meteomate.ui.component.WeatherLoadingAnimation
 import com.example.meteomate.ui.component.WindVisualization
 import com.example.meteomate.util.WeatherGradients
+import com.example.meteomate.ui.theme.LocalNeoDark
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.Granularity
@@ -115,6 +119,8 @@ fun WeatherScreen(
     viewModel: WeatherViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
 
     val uiState by viewModel.uiState.collectAsState()
@@ -126,14 +132,18 @@ fun WeatherScreen(
     var searchQuery by remember { mutableStateOf("") }
     var isSearchFocused by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
-    var followDeviceLocation by remember { mutableStateOf(true) }
+    val followDeviceLocation by viewModel.followDeviceLocation.collectAsState()
     var hasLocationPermission by remember { mutableStateOf(hasAnyLocationPermission(context)) }
 
-    BackHandler(enabled = isSearchFocused) {
+    fun dismissSearch() {
         isSearchFocused = false
         searchQuery = ""
         viewModel.clearSearch()
+        focusManager.clearFocus()
+        keyboardController?.hide()
     }
+
+    BackHandler(enabled = isSearchFocused, onBack = ::dismissSearch)
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -141,7 +151,7 @@ fun WeatherScreen(
         hasLocationPermission = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (hasLocationPermission) {
-            followDeviceLocation = true
+            viewModel.enableDeviceLocation()
         } else {
             viewModel.setError("Разрешение на местоположение отклонено. Поищите город выше для получения погоды.")
         }
@@ -178,7 +188,7 @@ fun WeatherScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(WeatherGradients.backgroundBrush(weatherCode))
+                .background(WeatherGradients.backgroundBrush(weatherCode, LocalNeoDark.current))
         )
 
         if (settings.weatherAnimationsEnabled) {
@@ -201,11 +211,7 @@ fun WeatherScreen(
                     viewModel.clearSearch()
                 },
                 onFocus = { isSearchFocused = true },
-                onDismiss = {
-                    isSearchFocused = false
-                    searchQuery = ""
-                    viewModel.clearSearch()
-                },
+                onDismiss = ::dismissSearch,
                 expanded = isSearchFocused,
             )
 
@@ -214,13 +220,13 @@ fun WeatherScreen(
                     SearchResultsList(
                         results = searchResults,
                         onCitySelected = { result ->
-                            followDeviceLocation = false
-                            isSearchFocused = false
-                            searchQuery = ""
-                            viewModel.clearSearch()
+                            dismissSearch()
                             val name = listOfNotNull(result.localizedName(), result.state, result.country)
+                                .map(String::trim)
+                                .filter(String::isNotEmpty)
+                                .distinctBy { it.lowercase(Locale.ROOT) }
                                 .joinToString(", ")
-                            viewModel.loadWeather(result.lat, result.lon, name, result.hashCode().toLong())
+                            viewModel.selectCity(result.lat, result.lon, name, result.hashCode().toLong())
                         },
                         isFavorite = { lat, lon -> viewModel.isCityFavorite(lat, lon) }
                     )
@@ -229,10 +235,8 @@ fun WeatherScreen(
                         favorites = favoriteCities,
                         recents = recentSearches,
                         onCitySelected = { name, lat, lon ->
-                            followDeviceLocation = false
-                            isSearchFocused = false
-                            searchQuery = ""
-                            viewModel.loadWeather(lat, lon, name)
+                            dismissSearch()
+                            viewModel.selectCity(lat, lon, name)
                         },
                         onRemoveFavorite = { viewModel.toggleFavoriteCity(it) }
                     )
@@ -277,7 +281,7 @@ fun WeatherScreen(
                                     Button(
                                         onClick = { viewModel.retry() },
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = Color.White.copy(alpha = 0.2f)
+                                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
                                         )
                                     ) {
                                         Text(stringResource(R.string.retry), color = MaterialTheme.colorScheme.onBackground)
@@ -293,7 +297,7 @@ fun WeatherScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 item {
-                                    Spacer(modifier = Modifier.height(24.dp))
+                                    Spacer(modifier = Modifier.height(8.dp))
                                 }
 
                                 item {
@@ -344,10 +348,19 @@ fun WeatherScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                                     )
+                                    if (state.state.isForecastCached) {
+                                        val forecastTime = SimpleDateFormat("d MMM, HH:mm", Locale.getDefault())
+                                            .format(Date(state.state.forecastUpdatedAt))
+                                        Text(
+                                            text = "Прогноз из кэша · $forecastTime",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+                                        )
+                                    }
                                 }
 
                                 item {
-                                    Spacer(modifier = Modifier.height(28.dp))
+                                    Spacer(modifier = Modifier.height(12.dp))
                                 }
 
                                 if (
@@ -544,14 +557,12 @@ private fun FavoritesAndRecentList(
     onCitySelected: (String, Double, Double) -> Unit,
     onRemoveFavorite: (FavoriteCity) -> Unit
 ) {
-    Surface(
+    NeoSurface(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = 420.dp)
             .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(22.dp),
-        color = Color(0xF01A2A48),
-        shadowElevation = 12.dp
+        radius = 22.dp
     ) {
     LazyColumn(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
@@ -563,7 +574,7 @@ private fun FavoritesAndRecentList(
                     modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
                 ) {
                     Icon(
-                        Icons.Default.Star,
+                        Icons.Rounded.Star,
                         contentDescription = null,
                         tint = Color(0xFFFFD60A),
                         modifier = Modifier.size(16.dp)
@@ -572,7 +583,7 @@ private fun FavoritesAndRecentList(
                     Text(
                         text = stringResource(R.string.favorites),
                         style = MaterialTheme.typography.titleSmall,
-                        color = Color.White.copy(alpha = 0.72f)
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
                     )
                 }
             }
@@ -585,28 +596,28 @@ private fun FavoritesAndRecentList(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Default.LocationOn,
+                        imageVector = Icons.Rounded.LocationOn,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(end = 12.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = city.name,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = Color.White
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         if (city.country != null) {
                             Text(
                                 text = city.country,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.68f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                     IconButton(onClick = { onRemoveFavorite(city) }) {
                         Icon(
-                            Icons.Default.Favorite,
+                            Icons.Rounded.Favorite,
                             contentDescription = stringResource(R.string.remove_favorite),
                             tint = Color(0xFFFF3B30),
                             modifier = Modifier.size(20.dp)
@@ -623,16 +634,16 @@ private fun FavoritesAndRecentList(
                     modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
                 ) {
                     Icon(
-                        Icons.Default.History,
+                        Icons.Rounded.History,
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.55f),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = stringResource(R.string.recent),
                         style = MaterialTheme.typography.titleSmall,
-                        color = Color.White.copy(alpha = 0.72f)
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
                     )
                 }
             }
@@ -645,22 +656,22 @@ private fun FavoritesAndRecentList(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Default.History,
+                        imageVector = Icons.Rounded.History,
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.55f),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(end = 12.dp)
                     )
                     Column {
                         Text(
                             text = recent.name,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = Color.White
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         if (recent.country != null) {
                             Text(
                                 text = recent.country,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.68f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -676,7 +687,7 @@ private fun FavoritesAndRecentList(
                 ) {
                     Text(
                         text = stringResource(R.string.search_city),
-                        color = Color.White.copy(alpha = 0.7f),
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = .7f),
                         textAlign = TextAlign.Center
                     )
                 }
@@ -695,31 +706,14 @@ private fun GlassSearchBar(
     onDismiss: () -> Unit,
     expanded: Boolean
 ) {
-    val shape = RoundedCornerShape(14.dp)
     val isActive = query.isNotEmpty()
 
-    Box(
+    NeoSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.25f),
-                        Color.White.copy(alpha = 0.12f),
-                        Color(0xFFE0F0FF).copy(alpha = 0.10f),
-                        Color.White.copy(alpha = 0.18f)
-                    ),
-                    start = Offset(0f, 0f),
-                    end = Offset(800f, 800f)
-                )
-            )
-            .border(
-                width = 0.5.dp,
-                color = Color.White.copy(alpha = 0.4f),
-                shape = shape
-            )
+            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+        radius = 16.dp,
+        pressed = expanded
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -734,12 +728,13 @@ private fun GlassSearchBar(
                 placeholder = {
                     Text(
                         stringResource(R.string.search_city),
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium
                     )
                 },
                 leadingIcon = {
                     Icon(
-                        Icons.Default.Search,
+                        Icons.Rounded.Search,
                         contentDescription = stringResource(R.string.search),
                         tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
                     )
@@ -748,7 +743,7 @@ private fun GlassSearchBar(
                     if (isActive || expanded) {
                         IconButton(onClick = { if (isActive) onClear() else onDismiss() }) {
                             Icon(
-                                Icons.Default.Close,
+                                Icons.Rounded.Close,
                                 contentDescription = stringResource(R.string.clear_search),
                                 tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
                             )
@@ -805,7 +800,7 @@ private fun SearchResultsList(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Default.LocationOn,
+                            imageVector = Icons.Rounded.LocationOn,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.padding(end = 12.dp)
@@ -828,7 +823,7 @@ private fun SearchResultsList(
                         }
                         if (isFavorite(result.lat, result.lon)) {
                             Icon(
-                                Icons.Default.Favorite,
+                                Icons.Rounded.Favorite,
                                 contentDescription = stringResource(R.string.favorite),
                                 tint = Color(0xFFFF3B30),
                                 modifier = Modifier.size(18.dp)
@@ -926,7 +921,9 @@ private suspend fun fetchLocationSafe(context: Context, viewModel: WeatherViewMo
             ""
         }
         currentCoroutineContext().ensureActive()
-        viewModel.loadWeather(location.latitude, location.longitude, cityName)
+        if (viewModel.followDeviceLocation.value) {
+            viewModel.loadWeather(location.latitude, location.longitude, cityName)
+        }
     } catch (_: Exception) {
         viewModel.reportLocationUnavailable("Не удалось определить местоположение. Повторите попытку.")
     }

@@ -23,8 +23,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -110,7 +110,7 @@ fun HeroWeather(
             )
             IconButton(onClick = onToggleFavorite) {
                 Icon(
-                    imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     contentDescription = if (isFavorite) stringResource(R.string.remove_favorite) else stringResource(R.string.add_to_favorites),
                     tint = if (isFavorite) Color(0xFFFF3B30) else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
                     modifier = Modifier.size(20.dp)
@@ -120,10 +120,7 @@ fun HeroWeather(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        Text(
-            text = WeatherCode.emoji(weatherCode),
-            fontSize = 52.sp
-        )
+        WeatherCharacterIcon(weatherCode, java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) in 6..20, Modifier.size(64.dp))
 
         Spacer(modifier = Modifier.height(4.dp))
 
@@ -154,7 +151,9 @@ fun HourlyForecastRow(
     temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS
 ) {
     val visibleForecast = forecast.take(48)
-    if (visibleForecast.isEmpty() && precipitationNowcast.isEmpty()) return
+    val nowcast = precipitationNowcast.take(8)
+    if (visibleForecast.isEmpty() && nowcast.isEmpty()) return
+    val hasPrecipitation = nowcast.any { it.precipitation > 0.0 }
 
     var expandedHourKey by remember(visibleForecast) {
         mutableStateOf<String?>(null)
@@ -175,9 +174,9 @@ fun HourlyForecastRow(
             )
         }
 
-        if (precipitationNowcast.isNotEmpty()) {
+        if (hasPrecipitation) {
             PrecipitationNowcast(
-                nowcast = precipitationNowcast,
+                nowcast = nowcast,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -192,44 +191,53 @@ fun HourlyForecastRow(
                     items = visibleForecast,
                     key = { index, item -> "${item.date}-${item.time}-$index" }
                 ) { index, item ->
-                val itemKey = "${item.date}-${item.time}-$index"
-                val startsNewDay = index == 0 || visibleForecast[index - 1].date != item.date
+                    val itemKey = "${item.date}-${item.time}-$index"
+                    val startsNewDay = index == 0 || visibleForecast[index - 1].date != item.date
 
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        modifier = Modifier.height(24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (startsNewDay) {
-                            Text(
-                                text = formatHourlyDate(item.date, timezoneOffsetSeconds),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f)
-                            )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            modifier = Modifier.height(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (startsNewDay) {
+                                Text(
+                                    text = formatHourlyDate(item.date, timezoneOffsetSeconds),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f)
+                                )
+                            }
                         }
+
+                        HourCard(
+                            item = item,
+                            temperatureUnit = temperatureUnit,
+                            isNow = item.isCurrent,
+                            expanded = expandedHourKey == itemKey,
+                            onToggle = {
+                                expandedHourKey = if (expandedHourKey == itemKey) null else itemKey
+                            }
+                        )
                     }
-
-                    HourCard(
-                        item = item,
-                        temperatureUnit = temperatureUnit,
-                        isNow = item.isCurrent,
-                        expanded = expandedHourKey == itemKey,
-                        onToggle = {
-                            expandedHourKey = if (expandedHourKey == itemKey) null else itemKey
-                        }
-                    )
                 }
             }
-            }
+        }
 
-            if (visibleForecast.size > 1) {
-                Spacer(modifier = Modifier.height(12.dp))
-                HourlyForecastCharts(
-                    forecast = visibleForecast,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-            }
+        if (nowcast.isNotEmpty() && !hasPrecipitation) {
+            Text(
+                text = stringResource(R.string.no_precipitation_summary),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+            )
+        }
+
+        if (visibleForecast.size > 1) {
+            Spacer(modifier = Modifier.height(12.dp))
+            HourlyForecastCharts(
+                forecast = visibleForecast,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
         }
     }
 }
@@ -244,39 +252,15 @@ private fun HourCard(
 ) {
     val cardWidth by animateDpAsState(if (expanded) 216.dp else 84.dp)
     val accent = BlueAccent
-    val cardBrush = if (item.isDay) {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.22f),
-                Color(0xFFFFD166).copy(alpha = 0.10f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(
-                Color(0xFF152444).copy(alpha = 0.30f),
-                Color.White.copy(alpha = 0.09f)
-            )
-        )
-    }
 
-    Box(
-        modifier = Modifier
-            .width(cardWidth)
-            .clip(RoundedCornerShape(16.dp))
-            .background(cardBrush)
-            .border(
-                width = if (expanded) 1.dp else 0.5.dp,
-                color = if (expanded) accent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.25f),
-                shape = RoundedCornerShape(16.dp)
-            )
-            .clickable(onClick = onToggle)
-            .animateContentSize()
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center
+    NeoClickSurface(
+        onClick = onToggle,
+        modifier = Modifier.width(cardWidth).animateContentSize(),
+        pressed = expanded,
+        radius = 16.dp
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -288,10 +272,7 @@ private fun HourCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            Text(
-                text = WeatherCode.emoji(item.weatherCode),
-                fontSize = 20.sp
-            )
+            WeatherCharacterIcon(item.weatherCode, item.isDay, Modifier.size(38.dp))
 
             Spacer(modifier = Modifier.height(4.dp))
 
@@ -506,13 +487,12 @@ private fun PrecipitationNowcast(
     nowcast: List<PrecipitationNowcastItem>,
     modifier: Modifier = Modifier
 ) {
-    val values = nowcast.take(8)
-    val maximumPrecipitation = values.maxOfOrNull { it.precipitation }?.coerceAtLeast(0.5) ?: 0.5
+    val values = nowcast
+    val peak = values.maxOf { it.precipitation }
+    val maximumPrecipitation = peak.coerceAtLeast(0.5)
     val precipitationColor = Color(0xFF45A7F5)
     val gridColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
     val currentTimeMarkerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
-    val peak = values.maxOfOrNull { it.precipitation } ?: 0.0
-
     LiquidGlassCard(modifier = modifier) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -526,13 +506,9 @@ private fun PrecipitationNowcast(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = if (peak <= 0.0) {
-                    stringResource(R.string.no_precipitation_short)
-                } else {
-                    stringResource(R.string.precipitation_up_to, formatCompactDecimal(peak))
-                },
+                text = stringResource(R.string.precipitation_up_to, formatCompactDecimal(peak)),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (peak > 0.0) precipitationColor else MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.primary
             )
         }
 
@@ -660,76 +636,7 @@ fun LiquidGlassCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val isDark = MaterialTheme.colorScheme.background == Color.Black
-    val shape = RoundedCornerShape(20.dp)
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(
-                if (isDark) {
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF3A3A3E).copy(alpha = 0.6f),
-                            Color(0xFF1C1C1E).copy(alpha = 0.5f)
-                        )
-                    )
-                } else {
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.55f),
-                            Color.White.copy(alpha = 0.35f),
-                            Color(0xFFE8F4FF).copy(alpha = 0.25f),
-                            Color.White.copy(alpha = 0.4f)
-                        ),
-                        start = Offset(0f, 0f),
-                        end = Offset(2000f, 1200f)
-                    )
-                }
-            )
-            .border(
-                width = 0.5.dp,
-                color = if (isDark) Color.White.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.5f),
-                shape = shape
-            )
-    ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .clip(shape)
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.20f),
-                            Color.White.copy(alpha = 0.02f),
-                            Color.White.copy(alpha = 0.0f),
-                            Color.White.copy(alpha = 0.08f)
-                        ),
-                        start = Offset(0f, 0f),
-                        end = Offset(800f, 800f)
-                    )
-                )
-        )
-
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .clip(shape)
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.0f),
-                            Color.White.copy(alpha = 0.0f),
-                            Color.White.copy(alpha = 0.0f),
-                            Color.White.copy(alpha = 0.06f)
-                        ),
-                        start = Offset(0f, 400f),
-                        end = Offset(0f, 600f)
-                    )
-                )
-        )
-
+    NeoSurface(modifier = modifier.fillMaxWidth(), radius = 22.dp) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1451,12 +1358,7 @@ private fun ForecastRow(item: DailyForecastItem, temperatureUnit: TemperatureUni
 
         Spacer(modifier = Modifier.weight(1f))
 
-        Text(
-            text = WeatherCode.emoji(item.weatherCode),
-            fontSize = 16.sp,
-            modifier = Modifier.width(28.dp),
-            textAlign = TextAlign.Center
-        )
+        WeatherCharacterIcon(item.weatherCode, true, Modifier.size(28.dp))
 
         Spacer(modifier = Modifier.weight(1f))
 
@@ -1488,11 +1390,7 @@ private fun ForecastRow(item: DailyForecastItem, temperatureUnit: TemperatureUni
 }
 
 private val BlueAccent: Color
-    @Composable get() = if (MaterialTheme.colorScheme.background == Color.Black) {
-        Color(0xFF0A84FF)
-    } else {
-        Color(0xFF007AFF)
-    }
+    @Composable get() = MaterialTheme.colorScheme.primary
 
 private fun buildWindString(speed: Double, deg: Int?): String {
     val direction = deg?.let { " ${windDirectionLabel(it).abbreviation}" }.orEmpty()

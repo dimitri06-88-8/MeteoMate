@@ -1,7 +1,8 @@
 package com.example.meteomate.ui.screen.observations
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,10 +43,12 @@ import com.example.meteomate.data.WeatherObservationProgress
 import com.example.meteomate.data.WEATHER_OBSERVATION_COOLDOWN_MILLIS
 import com.example.meteomate.data.isUnlocked
 import com.example.meteomate.data.meteoBadges
+import com.example.meteomate.ui.component.NeoSurface
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WeatherObservationsScreen(
     progress: WeatherObservationProgress,
@@ -56,13 +59,7 @@ fun WeatherObservationsScreen(
 ) {
     var selected by remember { mutableStateOf<WeatherObservationKind?>(null) }
     val cooldown = System.currentTimeMillis() - progress.lastReportAt in 0 until WEATHER_OBSERVATION_COOLDOWN_MILLIS
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(
-                listOf(Color(0xFF071321), Color(0xFF102B49), Color(0xFF17264A), Color(0xFF0A142A))
-            )
-        )
-    ) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
@@ -70,20 +67,22 @@ fun WeatherObservationsScreen(
         ) {
             item {
                 Text("Метеонаблюдения", style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold, color = Color.White)
-                Text("Сверяйте прогноз с погодой за окном и собирайте метеознаки.",
-                    color = Color.White.copy(alpha = .72f))
+                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                Text("Ведите личный дневник погоды и собирайте метеознаки. Записи хранятся на этом устройстве.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             item {
                 GlassCard {
                     Text(locationName.ifBlank { "Текущее местоположение" }, fontWeight = FontWeight.SemiBold)
                     Text("По прогнозу: $weatherDescription", style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = .68f))
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Что сейчас за окном?", style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    FlowRow(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         WeatherObservationKind.entries.forEach { kind ->
                             FilterChip(
@@ -91,10 +90,10 @@ fun WeatherObservationsScreen(
                                 onClick = { selected = kind },
                                 label = { Text("${kind.emoji} ${kind.label}") },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = Color.White.copy(alpha = .08f),
-                                    labelColor = Color.White.copy(alpha = .82f),
-                                    selectedContainerColor = Color(0xFF487DFF).copy(alpha = .52f),
-                                    selectedLabelColor = Color.White
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                             )
                         }
@@ -105,13 +104,13 @@ fun WeatherObservationsScreen(
                         modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
                     ) { Text(if (cooldown) "Сегодня наблюдение уже сохранено" else "Сохранить наблюдение") }
                     feedback?.let {
-                        Text(it, color = Color(0xFF8FC7FF), fontWeight = FontWeight.Medium,
+                        Text(it, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(top = 8.dp))
                     }
                 }
             }
             item { ProgressCard(progress) }
-            item { Text("Коллекция", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = Color.White) }
+            item { Text("Коллекция", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground) }
             meteoBadges.chunked(2).forEach { badges ->
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -123,7 +122,7 @@ fun WeatherObservationsScreen(
             item {
                 Text("Наблюдения сохраняются только на этом устройстве и не отправляются третьим лицам.",
                     style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center,
-                    color = Color.White.copy(alpha = .52f),
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = .52f),
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
             }
         }
@@ -140,7 +139,7 @@ private fun ProgressCard(progress: WeatherObservationProgress) {
     GlassCard {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Column {
-                Text("Ваш вклад", fontWeight = FontWeight.SemiBold)
+                Text("Ваш дневник", fontWeight = FontWeight.SemiBold)
                 Text("${progress.totalReports} ${reportWord(progress.totalReports)}",
                     style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             }
@@ -149,11 +148,11 @@ private fun ProgressCard(progress: WeatherObservationProgress) {
         LinearProgressIndicator({ fraction }, Modifier.fillMaxWidth().padding(top = 12.dp).height(8.dp))
         Text(next?.let { "До следующего метеознака: ${it - progress.totalReports}" }
             ?: "Основная коллекция собрана", style = MaterialTheme.typography.bodySmall,
-            color = Color.White.copy(alpha = .66f), modifier = Modifier.padding(top = 8.dp))
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         if (progress.lastReportAt > 0) {
             val time = SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(Date(progress.lastReportAt))
             Text("Последнее: ${progress.lastKind?.emoji.orEmpty()} ${progress.lastKind?.label.orEmpty()} · $time",
-                style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = .58f))
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -161,27 +160,21 @@ private fun ProgressCard(progress: WeatherObservationProgress) {
 @Composable
 private fun BadgeCard(badge: MeteoBadge, progress: WeatherObservationProgress, modifier: Modifier) {
     val unlocked = badge.isUnlocked(progress)
-    Card(modifier, RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(
-        containerColor = if (unlocked) Color(0xFF294F7A) else Color(0xFF152844),
-        contentColor = Color.White)) {
+    NeoSurface(modifier = modifier, radius = 24.dp, pressed = unlocked) {
         Column(Modifier.padding(16.dp)) {
             Text(if (unlocked) badge.emoji else "◌", style = MaterialTheme.typography.headlineLarge)
             Text(if (badge.isSecret && !unlocked) "Секретный знак" else badge.title,
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
             Text(if (badge.isSecret && !unlocked) "Условие пока неизвестно" else badge.description,
-                style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = .62f))
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
 @Composable
 private fun GlassCard(content: @Composable () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = Color(0xFF142944).copy(alpha = .94f),
-        contentColor = Color.White
-    ) {
+    NeoSurface(modifier = Modifier.fillMaxWidth(), radius = 28.dp) {
         Column(Modifier.padding(18.dp)) { content() }
     }
 }

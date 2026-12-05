@@ -3,22 +3,23 @@ package com.example.meteomate.ui.screen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults.SecondaryIndicator
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -33,10 +34,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.meteomate.R
 import com.example.meteomate.ui.screen.wind.WindContent
 import com.example.meteomate.ui.screen.observations.WeatherObservationsScreen
+import com.example.meteomate.ui.component.NeoClickSurface
 import com.example.meteomate.ui.theme.ClearDayBottom
 import com.example.meteomate.ui.theme.ClearDayTop
 import kotlinx.coroutines.launch
@@ -58,20 +64,25 @@ fun MainPagerScreen(
     val uiState by weatherViewModel.uiState.collectAsState()
     val observationProgress by weatherViewModel.observationProgress.collectAsState()
     val observationFeedback by weatherViewModel.observationFeedback.collectAsState()
+    val windError by weatherViewModel.windError.collectAsState()
 
     val isWeatherReady = uiState is WeatherUiState.Success
 
     Scaffold(
+        modifier = Modifier.background(MaterialTheme.colorScheme.background),
         topBar = {
             TopAppBar(
                 title = { Text("MeteoMate") },
                 actions = {
-                    IconButton(onClick = onNavigateToSettings) {
-                        Icon(
-                            Icons.Default.Settings,
+                    NeoClickSurface(
+                        onClick = onNavigateToSettings,
+                        modifier = Modifier.padding(end = 14.dp).size(48.dp),
+                        radius = 14.dp
+                    ) {
+                        Icon(Icons.Rounded.Settings,
                             contentDescription = stringResource(R.string.settings),
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.align(Alignment.Center).size(21.dp))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -88,34 +99,32 @@ fun MainPagerScreen(
                 .padding(innerPadding)
         ) {
             if (uiState is WeatherUiState.Success) {
-                TabRow(
-                    selectedTabIndex = pagerState.currentPage,
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onBackground,
-                    indicator = { tabPositions ->
-                        SecondaryIndicator(
-                            Modifier.tabIndicatorOffset(tabPositions[pagerState.currentPage]),
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     tabs.forEachIndexed { index, title ->
-                        Tab(
-                            selected = pagerState.currentPage == index,
+                        val selected = pagerState.currentPage == index
+                        NeoClickSurface(
                             onClick = {
                                 scope.launch { pagerState.animateScrollToPage(index) }
                             },
-                            text = {
+                            pressed = selected,
+                            modifier = Modifier.weight(1f).semantics { this.selected = selected },
+                            role = Role.Tab,
+                            radius = 15.dp
+                        ) {
+                            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
                                 Text(
                                     text = title,
-                                    color = when (pagerState.currentPage) {
-                                        index -> MaterialTheme.colorScheme.onBackground
-                                        else -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
-                                    }
+                                    color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    textAlign = TextAlign.Center
                                 )
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -138,16 +147,7 @@ fun MainPagerScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(
-                                                ClearDayTop,
-                                                ClearDayTop.copy(alpha = 0.85f),
-                                                ClearDayBottom.copy(alpha = 0.9f),
-                                                ClearDayBottom
-                                            )
-                                        )
-                                    )
+                                    .background(MaterialTheme.colorScheme.background)
                             ) {
                                 val state = (uiState as? WeatherUiState.Success)?.state
                                 val settings by weatherViewModel.settings.collectAsState()
@@ -158,6 +158,7 @@ fun MainPagerScreen(
                                     windGust = state?.windGust,
                                     windHourlyForecast = state?.windHourlyForecast ?: emptyList(),
                                     modelComparison = state?.modelComparison ?: emptyList(),
+                                    windError = windError,
                                     alert10 = settings.alert10Enabled,
                                     alert15 = settings.alert15Enabled,
                                     alert20 = settings.alert20Enabled,
@@ -172,16 +173,7 @@ fun MainPagerScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(
-                                                ClearDayTop,
-                                                ClearDayTop.copy(alpha = 0.85f),
-                                                ClearDayBottom.copy(alpha = 0.9f),
-                                                ClearDayBottom
-                                            )
-                                        )
-                                    ),
+                                    .background(MaterialTheme.colorScheme.background),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(

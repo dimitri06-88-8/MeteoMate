@@ -18,6 +18,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +62,7 @@ fun WindContent(
     windGust: Double? = null,
     windHourlyForecast: List<HourlyForecastItem> = emptyList(),
     modelComparison: List<ModelComparisonItem> = emptyList(),
+    windError: String? = null,
     alert10: Boolean = false,
     alert15: Boolean = false,
     alert20: Boolean = false,
@@ -77,6 +82,9 @@ fun WindContent(
     ) {
         Spacer(modifier = Modifier.height(8.dp))
 
+        WindCurrentCard(selectedModel, windSpeed, windDeg, windGust)
+        Spacer(modifier = Modifier.height(12.dp))
+
         ModelSelectorCard(
             selectedModel = selectedModel,
             expanded = showModelMenu,
@@ -88,13 +96,19 @@ fun WindContent(
         )
         Spacer(modifier = Modifier.height(12.dp))
 
-        WindCurrentCard(selectedModel, windSpeed, windDeg, windGust)
+        if (windError != null) {
+            Text(
+                text = windError,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+            )
+        }
+
+        WindForecastChart(selectedModel, windHourlyForecast)
         Spacer(modifier = Modifier.height(12.dp))
 
         WindHourlyForecastCard(windHourlyForecast)
-        Spacer(modifier = Modifier.height(12.dp))
-
-        WindForecastChart(selectedModel, windHourlyForecast)
         Spacer(modifier = Modifier.height(12.dp))
 
         WindRoseCard(windHourlyForecast)
@@ -113,89 +127,61 @@ private fun ModelSelectorCard(
     onModelSelected: (WindModel) -> Unit
 ) {
     LiquidGlassCard {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
+        Box {
+            Row(
+                modifier = Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .clickable(role = Role.Button) { onExpandedChange(!expanded) }
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.weather_model),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                    letterSpacing = 2.sp
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Box {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(SystemGray6Dark.copy(alpha = 0.5f))
-                        .clickable { onExpandedChange(true) }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = selectedModel.label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = selectedModel.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                Column(Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.free_badge),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF30D158),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFF30D158).copy(alpha = 0.15f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                        text = stringResource(R.string.weather_model),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = selectedModel.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                DropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { onExpandedChange(false) },
-                    modifier = Modifier.fillMaxWidth(0.85f)
-                ) {
-                    WindModel.entries.forEach { model ->
-                        DropdownMenuItem(
-                            text = {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = model.label,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = if (model == selectedModel) FontWeight.Bold else FontWeight.Normal,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = model.description,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                Icon(Icons.Rounded.ArrowDropDown, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary)
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { onExpandedChange(false) },
+                modifier = Modifier.fillMaxWidth(0.85f)
+            ) {
+                WindModel.entries.forEach { model ->
+                    DropdownMenuItem(
+                        text = {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = model.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (model == selectedModel) FontWeight.Bold else FontWeight.Normal,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = model.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                            },
-                            onClick = { onModelSelected(model) }
-                        )
-                    }
+                            }
+                        },
+                        onClick = { onModelSelected(model) }
+                    )
                 }
             }
         }
@@ -219,7 +205,7 @@ private fun WindCurrentCard(model: WindModel, windSpeed: Double, windDeg: Int?, 
                     modifier = Modifier
                         .size(72.dp)
                         .clip(RoundedCornerShape(36.dp))
-                        .background(SystemGray6Dark.copy(alpha = 0.5f)),
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -299,8 +285,8 @@ private fun WindForecastChart(model: WindModel, windHourlyForecast: List<HourlyF
                 text = stringResource(R.string.wind_speed_gusts),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                letterSpacing = 2.sp
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                letterSpacing = 0.5.sp
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -338,10 +324,10 @@ private fun WindForecastChart(model: WindModel, windHourlyForecast: List<HourlyF
                             .fillMaxSize(),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("$maxVal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                        Text("${(maxVal * 2 / 3)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                        Text("${(maxVal / 3)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                        Text("0", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+                        Text("$maxVal", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${(maxVal * 2 / 3)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${(maxVal / 3)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("0", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
 
                     Box(modifier = Modifier.weight(1f).fillMaxSize()) {
@@ -367,23 +353,22 @@ private fun WindForecastChart(model: WindModel, windHourlyForecast: List<HourlyF
                             verticalAlignment = Alignment.Bottom
                         ) {
                             displayItems.forEachIndexed { i, _ ->
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Bottom,
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.Bottom,
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .width(4.dp)
-                                            .height((chartHeight - 16.dp) * (speeds[i].toFloat() / maxVal) + 4.dp)
+                                            .height((chartHeight - 8.dp) * (speeds[i].toFloat() / maxVal) + 4.dp)
                                             .clip(RoundedCornerShape(2.dp))
                                             .background(Color(0xFF0A84FF))
                                     )
-                                    Spacer(modifier = Modifier.height(2.dp))
                                     Box(
                                         modifier = Modifier
                                             .width(3.dp)
-                                            .height((chartHeight - 16.dp) * (gusts[i].toFloat() / maxVal) + 4.dp)
+                                            .height((chartHeight - 8.dp) * (gusts[i].toFloat() / maxVal) + 4.dp)
                                             .clip(RoundedCornerShape(1.5.dp))
                                             .background(Color(0xFFFF9F0A).copy(alpha = 0.7f))
                                     )
@@ -397,16 +382,15 @@ private fun WindForecastChart(model: WindModel, windHourlyForecast: List<HourlyF
             Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 24.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                hours.forEachIndexed { i, h ->
+                val last = hours.lastIndex
+                listOf(0, last / 4, last / 2, last * 3 / 4, last).distinct().forEach { index ->
                     Text(
-                        text = h,
+                        text = hours[index],
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        maxLines = 1
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
@@ -473,8 +457,8 @@ private fun WindRoseCard(windHourlyForecast: List<HourlyForecastItem>) {
                 text = stringResource(R.string.wind_rose),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                letterSpacing = 2.sp
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                letterSpacing = 0.5.sp
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -489,7 +473,7 @@ private fun WindRoseCard(windHourlyForecast: List<HourlyForecastItem>) {
                 .fillMaxWidth()
                 .height(200.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(SystemGray6Dark.copy(alpha = 0.5f)),
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f)),
             contentAlignment = Alignment.Center
         ) {
             WindRoseCanvas(
@@ -576,8 +560,8 @@ private fun WindHourlyForecastCard(windHourlyForecast: List<HourlyForecastItem>)
                 text = stringResource(R.string.hourly_wind_forecast),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                letterSpacing = 2.sp
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                letterSpacing = 0.5.sp
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -695,8 +679,8 @@ private fun WindAlertsCard(
                 text = stringResource(R.string.wind_alerts),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                letterSpacing = 2.sp
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                letterSpacing = 0.5.sp
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -734,7 +718,7 @@ private fun WindAlertsCard(
                         .width(44.dp)
                         .height(24.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (enabled) Color(0xFF30D158) else SystemGray6Dark)
+                        .background(if (enabled) Color(0xFF7EAA91) else MaterialTheme.colorScheme.surfaceVariant)
                         .clickable { toggle() },
                     contentAlignment = if (enabled) Alignment.CenterEnd else Alignment.CenterStart
                 ) {

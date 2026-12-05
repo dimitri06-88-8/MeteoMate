@@ -39,7 +39,8 @@ data class AppSettings(
     val rapidPressureDropNotificationsEnabled: Boolean = false,
     val quietHoursEnabled: Boolean = true,
     val quietHoursStartMinutes: Int = 22 * 60,
-    val quietHoursEndMinutes: Int = 7 * 60
+    val quietHoursEndMinutes: Int = 7 * 60,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM
 ) {
     fun hasAnyWeatherNotificationEnabled(): Boolean =
         morningSummaryEnabled ||
@@ -73,6 +74,14 @@ enum class PressureUnit(val label: String) {
     MMHG("мм рт. ст.")
 }
 
+enum class ThemeMode { SYSTEM, LIGHT, DARK;
+    fun isDark(systemDark: Boolean): Boolean = when (this) {
+        SYSTEM -> systemDark
+        LIGHT -> false
+        DARK -> true
+    }
+}
+
 enum class DisplayMode(val label: String) {
     COMPACT("Компактный"),
     DETAILED("Подробный")
@@ -88,6 +97,7 @@ enum class WindModel(
     val description: String,
     val apiModelCode: String
 ) {
+    AUTO("Авто", "Автоматический выбор источника и погодной модели", "best_match"),
     ECMWF("ECMWF", "9 км · Глобальная · Обновление 4 раза/день · Золотой стандарт среднесрочных прогнозов", "ecmwf_ifs"),
     ECMWF_ENS("ECMWF-ENS", "18 км · Ансамбль из 51 члена · Диапазоны вероятностей и доверительные интервалы", "ecmwf_ifs025"),
     GFS27("GFS 27 км", "27 км · Глобальная · Обновление каждые 6ч · Бесплатная базовая модель", "gfs_seamless"),
@@ -121,6 +131,7 @@ class SettingsDataStore @Inject constructor(
         val TEMPERATURE_UNIT = stringPreferencesKey("temperature_unit")
         val PRESSURE_UNIT = stringPreferencesKey("pressure_unit")
         val SELECTED_WIND_MODEL = stringPreferencesKey("selected_wind_model")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
         val DISPLAY_MODE = stringPreferencesKey("display_mode")
         val CARD_ORDER = stringPreferencesKey("card_order")
         val WEATHER_ANIMATIONS = booleanPreferencesKey("weather_animations")
@@ -151,11 +162,13 @@ class SettingsDataStore @Inject constructor(
         val OBSERVATION_LAST_KIND = stringPreferencesKey("observation_last_kind")
         val OBSERVATION_LAST_LOCATION = stringPreferencesKey("observation_last_location")
         val OBSERVATION_SECRET_BADGE = booleanPreferencesKey("observation_secret_badge")
+        val LAST_SEEN_WHATS_NEW_REVISION = intPreferencesKey("last_seen_whats_new_revision")
         val LAST_SEEN_WHATS_NEW_VERSION = intPreferencesKey("last_seen_whats_new_version")
     }
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map { prefs ->
         AppSettings(
+            themeMode = tryOrNull { ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: "SYSTEM") } ?: ThemeMode.SYSTEM,
             temperatureUnit = tryOrNull { TemperatureUnit.valueOf(prefs[Keys.TEMPERATURE_UNIT] ?: "CELSIUS") } ?: TemperatureUnit.CELSIUS,
             pressureUnit = tryOrNull { PressureUnit.valueOf(prefs[Keys.PRESSURE_UNIT] ?: "HPA") } ?: PressureUnit.HPA,
             selectedWindModel = tryOrNull { WindModel.valueOf(prefs[Keys.SELECTED_WIND_MODEL] ?: "GFS27") } ?: WindModel.GFS27,
@@ -193,6 +206,10 @@ class SettingsDataStore @Inject constructor(
 
     suspend fun setSelectedWindModel(model: WindModel) {
         context.settingsStore.edit { it[Keys.SELECTED_WIND_MODEL] = model.name }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.settingsStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
     suspend fun setDisplayMode(mode: DisplayMode) {
@@ -338,12 +355,18 @@ class SettingsDataStore @Inject constructor(
         prefs[Keys.LAST_SEEN_WHATS_NEW_VERSION] ?: 0
     }
 
-    suspend fun markWhatsNewShown(versionCode: Int) {
+    val lastSeenWhatsNewRevision: Flow<Int> = context.settingsStore.data.map { prefs ->
+        prefs[Keys.LAST_SEEN_WHATS_NEW_REVISION] ?: 0
+    }
+
+    suspend fun markWhatsNewShown(versionCode: Int, revision: Int = 0) {
         context.settingsStore.edit { prefs ->
-            prefs[Keys.LAST_SEEN_WHATS_NEW_VERSION] = maxOf(
-                prefs[Keys.LAST_SEEN_WHATS_NEW_VERSION] ?: 0,
-                versionCode
-            )
+            val previousVersion = prefs[Keys.LAST_SEEN_WHATS_NEW_VERSION] ?: 0
+            if (versionCode >= previousVersion) {
+                val previousRevision = if (versionCode == previousVersion) prefs[Keys.LAST_SEEN_WHATS_NEW_REVISION] ?: 0 else 0
+                prefs[Keys.LAST_SEEN_WHATS_NEW_VERSION] = versionCode
+                prefs[Keys.LAST_SEEN_WHATS_NEW_REVISION] = maxOf(previousRevision, revision)
+            }
         }
     }
 }

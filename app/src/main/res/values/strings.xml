@@ -22,7 +22,7 @@
     <string name="hourly_forecast_48h">Почасовой прогноз · 48 часов</string>
     <string name="fallback_forecast_3h">Резервный прогноз · шаг 3 часа</string>
     <string name="now">Сейчас</string>
-    <string name="show_details">Подробнее</string>
+    <string name="show_details">Детали</string>
     <string name="hide_details">Скрыть</string>
     <string name="daytime">День</string>
     <string name="nighttime">Ночь</string>
@@ -31,6 +31,7 @@
     <string name="hourly_trends">Температура, осадки и ветер</string>
     <string name="precipitation_nowcast">Осадки в ближайшие 2 часа</string>
     <string name="no_precipitation_short">Без осадков</string>
+    <string name="no_precipitation_summary">Без осадков в ближайшие 2 часа</string>
     <string name="precipitation_up_to">До %1$s мм</string>
     <string name="favorites">Избранное</string>
     <string name="recent">Недавние</string>
@@ -145,7 +146,7 @@
 
     <!-- Что изменилось -->
     <string name="whats_new_title">Что изменилось?</string>
-    <string name="whats_new_intro">Главные новинки этой версии</string>
+    <string name="whats_new_intro">Обновлённый MeteoMate 2.0: мягкие формы, удобное чтение и персональный стиль.</string>
     <string name="whats_new_wind_models_title">Все модели ветра доступны</string>
     <string name="whats_new_wind_models_description">Можно свободно выбирать ECMWF, GFS, ICON, NAM, HRRR, WRF, AROME и другие модели для прогноза ветра.</string>
     <string name="whats_new_notifications_title">Уведомления вовремя</string>
@@ -257,4 +258,14 @@
     <string name="model_arome_desc">1.3 км · Франция и окрестности · Météo-France · Сверхвысокое разрешение</string>
     <string name="model_mfwam">MFWAM</string>
     <string name="model_mfwam_desc">25 км · Глобальный океан · Волновая модель ECMWF · Связь ветра и волн</string>
+    <string name="theme_title">Оформление</string>
+    <string name="theme_system">Как в системе</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="whats_new_dark_title">Тёмный неоморфизм</string>
+    <string name="whats_new_dark_description">Светлая, тёмная и системная темы. Мягкие тени и контрастный текст адаптируются к выбранному оформлению.</string>
+    <string name="whats_new_icons_title">Новые иконки</string>
+    <string name="whats_new_icons_description">Округлённые элементы управления и рисованные погодные символы вместо эмодзи в прогнозе.</string>
+    <string name="whats_new_design_title">Новый облик версии 2.0</string>
+    <string name="whats_new_design_description">Объёмные карточки, погодный персонаж и мягкие градиенты в едином стиле.</string>
 </resources>

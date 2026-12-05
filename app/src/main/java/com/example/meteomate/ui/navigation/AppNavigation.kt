@@ -61,6 +61,7 @@ fun AppNavigation(
             )
         }
         composable(Screen.WhatsNew.route) {
+            LaunchedEffect(Unit) { whatsNewViewModel.markCurrentVersionShown() }
             WhatsNewScreen(
                 automatic = false,
                 onClose = { navController.popBackStack() }

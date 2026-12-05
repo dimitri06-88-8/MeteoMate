@@ -48,7 +48,7 @@ sealed interface WeatherUiState {
 }
 
 data class WeatherState(
-    val cacheSchemaVersion: Int = 4,
+    val cacheSchemaVersion: Int = 5,
     val temperature: Double = 0.0,
     val feelsLike: Double = 0.0,
     val humidity: Int = 0,
@@ -76,8 +76,10 @@ data class WeatherState(
     val uvIndex: Double? = null,
     val yesterdayAverageTemperature: Double? = null,
     val isFavorite: Boolean = false,
-    val windModel: WindModel = WindModel.GFS27,
+    val windModel: WindModel = WindModel.AUTO,
     val lastUpdated: Long = System.currentTimeMillis(),
+    val isForecastCached: Boolean = false,
+    val forecastUpdatedAt: Long = lastUpdated,
     val timezoneOffsetSeconds: Int = 0,
     val isOffline: Boolean = false,
     val dataSource: String = "OpenWeather + Open-Meteo"
@@ -152,6 +154,12 @@ class WeatherViewModel @Inject constructor(
     private val _currentLocation = MutableStateFlow<Pair<Double, Double>?>(null)
     val currentLocation: StateFlow<Pair<Double, Double>?> = _currentLocation.asStateFlow()
 
+    private val _followDeviceLocation = MutableStateFlow(true)
+    val followDeviceLocation: StateFlow<Boolean> = _followDeviceLocation.asStateFlow()
+
+    private val _windError = MutableStateFlow<String?>(null)
+    val windError: StateFlow<String?> = _windError.asStateFlow()
+
     val settings = settingsDataStore.settings.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
@@ -173,6 +181,9 @@ class WeatherViewModel @Inject constructor(
     private var loadJob: kotlinx.coroutines.Job? = null
     private var windLoadJob: kotlinx.coroutines.Job? = null
     private var modelComparisonJob: kotlinx.coroutines.Job? = null
+    private var searchJob: kotlinx.coroutines.Job? = null
+    private var searchGeneration = 0L
+    private var requestedWindModel: WindModel? = null
 
     init {
         viewModelScope.launch {
@@ -255,6 +266,7 @@ class WeatherViewModel @Inject constructor(
             System.currentTimeMillis() - previousState.lastUpdated < MIN_REFRESH_INTERVAL_MILLIS
         ) return
         _currentLocation.value = lat to lon
+        _windError.value = null
         loadJob?.cancel()
         windLoadJob?.cancel()
         modelComparisonJob?.cancel()
@@ -282,7 +294,6 @@ class WeatherViewModel @Inject constructor(
                 _uiState.value = WeatherUiState.Success(
                     cachedState.copy(
                         isFavorite = weatherDao.isFavorite(lat, lon),
-                        windModel = appSettings.selectedWindModel,
                         isOffline = true
                     )
                 )
@@ -333,13 +344,16 @@ class WeatherViewModel @Inject constructor(
                         intervalHours = 3
                     )
                 }.orEmpty()
-                val hourlyItems = openMeteo?.let {
+                val primaryHourlyItems = openMeteo?.let {
                     mapOpenMeteoHourly(it, current)
-                }.orEmpty().ifEmpty {
-                    cachedState?.hourlyForecast.orEmpty().ifEmpty { fallbackHourlyItems }
+                }.orEmpty()
+                val isForecastCached = primaryHourlyItems.isEmpty() &&
+                    fallbackHourlyItems.isEmpty() && !cachedState?.hourlyForecast.isNullOrEmpty()
+                val hourlyItems = primaryHourlyItems.ifEmpty {
+                    fallbackHourlyItems.ifEmpty { cachedState?.hourlyForecast.orEmpty() }
                 }
                 val precipitationNowcast = openMeteo?.let {
-                    mapPrecipitationNowcast(it, current)
+                    mapPrecipitationNowcast(it)
                 }.orEmpty()
                 val windHourlyItems = fallbackHourlyItems.ifEmpty {
                     cachedState?.windHourlyForecast.orEmpty()
@@ -367,13 +381,15 @@ class WeatherViewModel @Inject constructor(
 
                 val effectiveCityId = if (cityId != 0L) cityId else current.id
                 val isFav = weatherDao.isFavorite(lat, lon)
+                val previousModelWind = (_uiState.value as? WeatherUiState.Success)?.state
+                    ?.takeIf { it.windModel != WindModel.AUTO }
                 val state = WeatherState(
                     temperature = current.main.temp,
                     feelsLike = current.main.feelsLike,
                     humidity = current.main.humidity,
-                    windSpeed = current.wind.speed,
-                    windDeg = current.wind.deg,
-                    windGust = current.wind.gust,
+                    windSpeed = previousModelWind?.windSpeed ?: current.wind.speed,
+                    windDeg = if (previousModelWind != null) previousModelWind.windDeg else current.wind.deg,
+                    windGust = if (previousModelWind != null) previousModelWind.windGust else current.wind.gust,
                     pressure = current.main.pressure,
                     weatherCode = current.weather.firstOrNull()?.id ?: 800,
                     weatherDescription = current.weather.firstOrNull()?.description ?: "",
@@ -390,7 +406,7 @@ class WeatherViewModel @Inject constructor(
                     dailyForecast = dailyItems,
                     hourlyForecast = hourlyItems,
                     precipitationNowcast = precipitationNowcast,
-                    windHourlyForecast = windHourlyItems,
+                    windHourlyForecast = previousModelWind?.windHourlyForecast ?: windHourlyItems,
                     hourlyHistory = hourlyHistory,
                     airQuality = airQuality,
                     geomagnetic = geomagnetic,
@@ -400,8 +416,13 @@ class WeatherViewModel @Inject constructor(
                         .takeIf { it.isNotEmpty() }
                         ?.average(),
                     isFavorite = isFav,
-                    windModel = appSettings.selectedWindModel,
+                    windModel = previousModelWind?.windModel ?: WindModel.AUTO,
                     lastUpdated = System.currentTimeMillis(),
+                    isForecastCached = isForecastCached,
+                    forecastUpdatedAt = if (isForecastCached) {
+                        cachedState?.forecastUpdatedAt?.takeIf { it > 0 }
+                            ?: cachedState?.lastUpdated ?: 0L
+                    } else System.currentTimeMillis(),
                     timezoneOffsetSeconds = openMeteo?.utcOffsetSeconds
                         ?: forecast?.city?.timezone
                         ?: current.timezone,
@@ -437,7 +458,7 @@ class WeatherViewModel @Inject constructor(
 
                 _uiState.value = WeatherUiState.Success(state)
                 loadFavorites()
-                loadWindFromOpenMeteo(lat, lon, appSettings.selectedWindModel)
+                loadSelectedWind(lat, lon)
                 loadModelComparison()
             } else if (cachedState == null) {
                     val errorMsg = when {
@@ -446,7 +467,7 @@ class WeatherViewModel @Inject constructor(
                     }
                     _uiState.value = WeatherUiState.Error(errorMsg)
             } else {
-                loadWindFromOpenMeteo(lat, lon, appSettings.selectedWindModel)
+                loadSelectedWind(lat, lon)
             }
         }
     }
@@ -532,43 +553,32 @@ class WeatherViewModel @Inject constructor(
     }
 
     private fun mapPrecipitationNowcast(
-        data: OpenMeteoWindResponse,
-        current: com.example.meteomate.data.model.WeatherResponse
+        data: OpenMeteoWindResponse
     ): List<PrecipitationNowcastItem> {
         val minutely = data.minutely15 ?: return emptyList()
-        val items = minutely.time.indices.take(NOWCAST_INTERVALS).mapNotNull { index ->
-            val isoTime = minutely.time[index]
-            if (isoTime.isBlank()) return@mapNotNull null
-            minutely.precipitation.getOrNull(index)?.let { precipitation ->
-                PrecipitationNowcastItem(
-                    time = DateUtils.formatTimeFromISO(isoTime),
-                    date = isoTime.substringBefore('T'),
-                    precipitation = precipitation
-                )
-            }
-        }
-        if (items.isEmpty() || items.any { it.precipitation > 0.0 }) return items
-
         val hourly = data.hourly
-        val hourlyFallback = items.mapIndexed { index, item ->
-            val hourlyAmount = hourly?.precipitation?.getOrNull(index / 4) ?: 0.0
-            item.copy(precipitation = hourlyAmount / 4.0)
-        }
-        if (hourlyFallback.any { it.precipitation > 0.0 }) return hourlyFallback
-
-        val currentAmount = listOfNotNull(
-            data.current?.precipitation,
-            data.current?.rain,
-            data.current?.showers,
-            data.current?.snowfall
-        ).maxOrNull() ?: 0.0
-        val currentCode = current.weather.firstOrNull()?.id ?: 800
-        val weatherShowsPrecipitation = currentCode in 200..699
-        val detectedAmount = currentAmount.takeIf { it > 0.0 }
-            ?: if (weatherShowsPrecipitation) QUALITATIVE_PRECIPITATION_FALLBACK_MM else 0.0
-
-        return items.mapIndexed { index, item ->
-            if (index == 0) item.copy(precipitation = detectedAmount) else item
+        val hourlyAmounts = hourly?.time.orEmpty().mapIndexedNotNull { index, time ->
+            val parsedTime = parseIsoDateTime(time) ?: return@mapIndexedNotNull null
+            val amount = hourly?.precipitation?.getOrNull(index)
+                ?.takeIf { it.isFinite() && it >= 0.0 } ?: return@mapIndexedNotNull null
+            parsedTime to amount
+        }.toMap()
+        return minutely.time.indices.take(NOWCAST_INTERVALS).mapNotNull { index ->
+            val isoTime = minutely.time[index]
+            val time = parseIsoDateTime(isoTime) ?: return@mapNotNull null
+            // Both series describe precipitation over the preceding interval.
+            val hourEnd = time.truncatedTo(ChronoUnit.HOURS).let { hour ->
+                if (time == hour) hour else hour.plusHours(1)
+            }
+            val precipitation = minutely.precipitation.getOrNull(index)
+                ?.takeIf { it.isFinite() && it >= 0.0 }
+                ?: hourlyAmounts[hourEnd]?.div(4.0)
+                ?: return@mapNotNull null
+            PrecipitationNowcastItem(
+                time = DateUtils.formatTimeFromISO(isoTime),
+                date = time.toLocalDate().toString(),
+                precipitation = precipitation
+            )
         }
     }
 
@@ -712,12 +722,16 @@ class WeatherViewModel @Inject constructor(
     }
 
     fun searchCities(query: String) {
-        if (query.length < 2) {
-            _searchResults.value = emptyList()
-            return
-        }
-        viewModelScope.launch {
-            when (val result = repository.searchCities(query)) {
+        val generation = ++searchGeneration
+        searchJob?.cancel()
+        _searchResults.value = emptyList()
+        val normalizedQuery = query.trim()
+        if (normalizedQuery.length < 2) return
+        searchJob = viewModelScope.launch {
+            delay(250)
+            val result = repository.searchCities(normalizedQuery)
+            if (generation != searchGeneration) return@launch
+            when (result) {
                 is Resource.Success -> _searchResults.value = result.data
                 else -> _searchResults.value = emptyList()
             }
@@ -725,7 +739,18 @@ class WeatherViewModel @Inject constructor(
     }
 
     fun clearSearch() {
+        searchGeneration++
+        searchJob?.cancel()
         _searchResults.value = emptyList()
+    }
+
+    fun selectCity(lat: Double, lon: Double, name: String, cityId: Long = 0) {
+        _followDeviceLocation.value = false
+        loadWeather(lat, lon, name, cityId)
+    }
+
+    fun enableDeviceLocation() {
+        _followDeviceLocation.value = true
     }
 
     fun retry() {
@@ -792,7 +817,7 @@ class WeatherViewModel @Inject constructor(
         }.takeIf { it >= 0 } ?: 0
         val nextIndex = (currentIndex + if (direction >= 0) 1 else -1 + cities.size).mod(cities.size)
         val next = cities[nextIndex]
-        loadWeather(next.lat, next.lon, next.name)
+        selectCity(next.lat, next.lon, next.name)
     }
 
     fun isCityFavorite(lat: Double, lon: Double): Boolean {
@@ -800,32 +825,48 @@ class WeatherViewModel @Inject constructor(
     }
 
     fun selectWindModel(model: WindModel) {
-        viewModelScope.launch {
-            settingsDataStore.setSelectedWindModel(model)
-            val state = _uiState.value
-            if (state is WeatherUiState.Success) {
-                _uiState.value = WeatherUiState.Success(
-                    state.state.copy(windModel = model)
-                )
-                _currentLocation.value?.let { (lat, lon) ->
-                    loadWindFromOpenMeteo(lat, lon, model)
-                }
-            }
-        }
+        if (_uiState.value !is WeatherUiState.Success) return
+        val (lat, lon) = _currentLocation.value ?: return
+        requestedWindModel = model
+        loadWindFromOpenMeteo(lat, lon, model, persistSelection = true)
     }
 
-    fun loadWindFromOpenMeteo(lat: Double, lon: Double, model: WindModel) {
+    private suspend fun loadSelectedWind(lat: Double, lon: Double) {
+        val savedModel = settingsDataStore.settings.first().selectedWindModel
+        val pendingModel = requestedWindModel
+        loadWindFromOpenMeteo(lat, lon, pendingModel ?: savedModel, persistSelection = pendingModel != null)
+    }
+
+    fun loadWindFromOpenMeteo(
+        lat: Double, lon: Double, model: WindModel, persistSelection: Boolean = false
+    ) {
         windLoadJob?.cancel()
+        _windError.value = null
         windLoadJob = viewModelScope.launch {
             val result = repository.getWindFromOpenMeteo(lat, lon, model.apiModelCode)
+            if (_currentLocation.value != lat to lon) return@launch
+            if (result is Resource.Error) {
+                if (persistSelection && requestedWindModel == model) requestedWindModel = null
+                _windError.value = "${model.label}: ${result.message}. Показаны предыдущие данные."
+                return@launch
+            }
             if (result is Resource.Success) {
                 if (_currentLocation.value != lat to lon) return@launch
                 val data = result.data
+                val currentWindSpeed = data.current?.windSpeed?.takeIf { it.isFinite() && it >= 0.0 }
+                if (currentWindSpeed == null) {
+                    if (persistSelection && requestedWindModel == model) requestedWindModel = null
+                    _windError.value = "${model.label}: нет данных ветра для выбранного региона. Показаны предыдущие данные."
+                    return@launch
+                }
+                if (persistSelection) {
+                    settingsDataStore.setSelectedWindModel(model)
+                    if (requestedWindModel == model) requestedWindModel = null
+                }
                 val currentState = _uiState.value
                 if (currentState is WeatherUiState.Success) {
-                    val currentWindSpeed = data.current?.windSpeed ?: currentState.state.windSpeed
-                    val currentWindDeg = data.current?.windDirection ?: currentState.state.windDeg
-                    val currentWindGust = data.current?.windGusts ?: currentState.state.windGust
+                    val currentWindDeg = data.current?.windDirection
+                    val currentWindGust = data.current?.windGusts
 
                     val hourlyItems = if (data.hourly != null) {
                         val times = data.hourly.time
@@ -864,7 +905,7 @@ class WeatherViewModel @Inject constructor(
                             )
                         }
                     } else {
-                        currentState.state.windHourlyForecast
+                        emptyList()
                     }
 
                     val updatedState = currentState.state.copy(
@@ -947,10 +988,9 @@ class WeatherViewModel @Inject constructor(
     }
 
     private companion object {
-        const val CACHE_SCHEMA_VERSION = 4
+        const val CACHE_SCHEMA_VERSION = 5
         const val HOURLY_FORECAST_HOURS = 48
         const val NOWCAST_INTERVALS = 8
-        const val QUALITATIVE_PRECIPITATION_FALLBACK_MM = 0.1
         const val MIN_REFRESH_INTERVAL_MILLIS = 5 * 60 * 1000L
         val ISO_DATE_TIME_FORMATTER: DateTimeFormatter =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")

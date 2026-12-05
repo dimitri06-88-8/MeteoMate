@@ -8,7 +8,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,14 +29,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -54,6 +62,7 @@ import com.example.meteomate.data.AppSettings
 import com.example.meteomate.data.PressureUnit
 import com.example.meteomate.data.TemperatureUnit
 import com.example.meteomate.data.DisplayMode
+import com.example.meteomate.data.ThemeMode
 import com.example.meteomate.data.CardOrder
 import com.example.meteomate.ui.component.LiquidGlassCard
 import com.example.meteomate.ui.theme.ClearDayTop
@@ -72,16 +81,7 @@ fun SettingsScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        ClearDayTop,
-                        ClearDayTop.copy(alpha = 0.85f),
-                        ClearDayBottom.copy(alpha = 0.9f),
-                        ClearDayBottom
-                    )
-                )
-            )
+            .background(MaterialTheme.colorScheme.background)
     ) {
         Scaffold(
             topBar = {
@@ -90,7 +90,7 @@ fun SettingsScreen(
                     navigationIcon = {
                         IconButton(onClick = onNavigateBack) {
                             Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
+                                Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = stringResource(R.string.back),
                                 tint = MaterialTheme.colorScheme.onBackground
                             )
@@ -111,6 +111,18 @@ fun SettingsScreen(
                     .padding(horizontal = 16.dp)
                     .verticalScroll(rememberScrollState())
             ) {
+                UnitSection(
+                    title = stringResource(R.string.theme_title),
+                    items = ThemeMode.entries,
+                    selectedItem = settings.themeMode,
+                    onItemSelected = viewModel::setThemeMode,
+                    itemLabel = { mode -> stringResource(when (mode) {
+                        ThemeMode.SYSTEM -> R.string.theme_system
+                        ThemeMode.LIGHT -> R.string.theme_light
+                        ThemeMode.DARK -> R.string.theme_dark
+                    }) }
+                )
+                Spacer(modifier = Modifier.height(16.dp))
                 UnitSection(
                     title = stringResource(R.string.temperature_unit),
                     items = TemperatureUnit.entries,
@@ -462,13 +474,14 @@ private fun TimePreferenceRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> UnitSection(
     title: String,
     items: List<T>,
     selectedItem: T,
     onItemSelected: (T) -> Unit,
-    itemLabel: (T) -> String
+    itemLabel: @Composable (T) -> String
 ) {
     LiquidGlassCard {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -478,22 +491,21 @@ private fun <T> UnitSection(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
-            items.forEach { item ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RadioButton(
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items.forEach { item ->
+                    FilterChip(
                         selected = item == selectedItem,
                         onClick = { onItemSelected(item) },
-                        colors = RadioButtonDefaults.colors(
-                            selectedColor = MaterialTheme.colorScheme.primary
+                        modifier = Modifier.heightIn(min = 48.dp).semantics { role = Role.RadioButton },
+                        label = { Text(itemLabel(item), style = MaterialTheme.typography.bodyMedium) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
-                    )
-                    Text(
-                        text = itemLabel(item),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }

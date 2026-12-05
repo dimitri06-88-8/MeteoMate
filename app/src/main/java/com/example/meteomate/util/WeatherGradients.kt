@@ -31,9 +31,15 @@ object WeatherGradients {
         else -> ClearDayTop to ClearDayBottom
     }
 
-    fun backgroundBrush(code: Int): Brush = Brush.verticalGradient(
+    fun backgroundBrush(code: Int, dark: Boolean = false): Brush = Brush.verticalGradient(
         colors = let {
-            val (top, bottom) = forWeatherCode(code)
+            val (top, bottom) = if (dark) when (code) {
+                in 200..299 -> Color(0xFF302D44) to Color(0xFF1B202D)
+                in 300..599 -> Color(0xFF243746) to Color(0xFF1A2532)
+                in 600..699 -> Color(0xFF334052) to Color(0xFF212B3B)
+                800 -> Color(0xFF36333D) to Color(0xFF202633)
+                else -> Color(0xFF2A3841) to Color(0xFF202832)
+            } else forWeatherCode(code)
             listOf(top, top.copy(alpha = 0.85f), bottom.copy(alpha = 0.9f), bottom)
         }
     )

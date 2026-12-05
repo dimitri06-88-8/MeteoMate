@@ -30,6 +30,7 @@ class WhatsNewViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val lastSeen = settingsDataStore.lastSeenWhatsNewVersionCode.first()
+            val lastRevision = settingsDataStore.lastSeenWhatsNewRevision.first()
             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
             val isUpdatedInstall = packageInfo.lastUpdateTime > packageInfo.firstInstallTime
             _startupState.value = WhatsNewStartupState(
@@ -37,7 +38,9 @@ class WhatsNewViewModel @Inject constructor(
                 shouldShowOnStart = shouldShowWhatsNew(
                     lastSeenVersionCode = lastSeen,
                     currentVersionCode = BuildConfig.VERSION_CODE,
-                    isUpdatedInstall = isUpdatedInstall
+                    isUpdatedInstall = isUpdatedInstall,
+                    lastSeenRevision = lastRevision,
+                    currentRevision = WHATS_NEW_REVISION
                 )
             )
         }
@@ -46,7 +49,7 @@ class WhatsNewViewModel @Inject constructor(
     fun markCurrentVersionShown() {
         _startupState.value = _startupState.value.copy(shouldShowOnStart = false)
         viewModelScope.launch {
-            settingsDataStore.markWhatsNewShown(BuildConfig.VERSION_CODE)
+            settingsDataStore.markWhatsNewShown(BuildConfig.VERSION_CODE, WHATS_NEW_REVISION)
         }
     }
 }

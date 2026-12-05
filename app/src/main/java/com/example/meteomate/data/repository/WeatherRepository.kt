@@ -16,6 +16,7 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 
 @Singleton
 class WeatherRepository @Inject constructor(
@@ -100,6 +101,8 @@ class WeatherRepository @Inject constructor(
     private suspend fun <T> safeApiCall(call: suspend () -> T): Resource<T> {
         return try {
             Resource.Success(call())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: HttpException) {
             val message = when (e.code()) {
                 400, 422 -> "Источник не поддерживает выбранную модель или регион"
