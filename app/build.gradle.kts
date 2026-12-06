@@ -43,7 +43,7 @@ android {
         applicationId = "com.example.meteomate"
         minSdk = 24
         targetSdk = 35
-        versionCode = 200
+        versionCode = 201
         versionName = "2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -108,6 +108,10 @@ dependencies {
     implementation(libs.navigation.compose)
     implementation(libs.work.runtime.ktx)
     implementation(libs.datastore.preferences)
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.3")
+    implementation("com.google.mediapipe:tasks-vision:0.10.21")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 
     testImplementation(libs.junit)

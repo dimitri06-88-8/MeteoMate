@@ -36,6 +36,46 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Check release signing configuration
+        id: signing
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.METEOMATE_KEYSTORE_BASE64 }}
+          METEOMATE_STORE_PASSWORD: ${{ secrets.METEOMATE_STORE_PASSWORD }}
+          METEOMATE_KEY_ALIAS: ${{ secrets.METEOMATE_KEY_ALIAS }}
+          METEOMATE_KEY_PASSWORD: ${{ secrets.METEOMATE_KEY_PASSWORD }}
+          WEATHER_API_KEY: ${{ secrets.WEATHER_API_KEY }}
+        run: |
+          if [[ -n "$KEYSTORE_B64" && -n "$METEOMATE_STORE_PASSWORD" && -n "$METEOMATE_KEY_ALIAS" && -n "$METEOMATE_KEY_PASSWORD" && -n "$WEATHER_API_KEY" ]]; then
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > meteomate.keystore
+            chmod 600 meteomate.keystore
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Signed RuStore build skipped: existing signing key and API secret are required."
+          fi
+      - name: Assemble and verify signed RuStore APK
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          METEOMATE_STORE_PASSWORD: ${{ secrets.METEOMATE_STORE_PASSWORD }}
+          METEOMATE_KEY_ALIAS: ${{ secrets.METEOMATE_KEY_ALIAS }}
+          METEOMATE_KEY_PASSWORD: ${{ secrets.METEOMATE_KEY_PASSWORD }}
+          WEATHER_API_KEY: ${{ secrets.WEATHER_API_KEY }}
+        run: |
+          bash gradlew --no-daemon --no-parallel --max-workers=2 :app:assembleRelease
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+      - name: Save signed RuStore APK
+        if: steps.signing.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MeteoMate-2.0-Neo-RuStore
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove temporary signing key
+        if: always()
+        run: rm -f meteomate.keystore
       - name: Save test and lint reports
         if: always()
         uses: actions/upload-artifact@v4

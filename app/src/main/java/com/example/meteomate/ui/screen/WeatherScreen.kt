@@ -1,5 +1,7 @@
 package com.example.meteomate.ui.screen
 
+import com.meteomate.weathergaze.WeatherGazeSurface
+import com.meteomate.weathergaze.rememberWeatherGaze
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -184,7 +186,8 @@ fun WeatherScreen(
     val currentState = (uiState as? WeatherUiState.Success)?.state
     val weatherCode = currentState?.weatherCode ?: 800
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val gaze = rememberWeatherGaze()
+    WeatherGazeSurface(state = gaze, modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -316,6 +319,7 @@ fun WeatherScreen(
                                         temperatureUnit = settings.temperatureUnit,
                                         isFavorite = state.state.isFavorite,
                                         onToggleFavorite = { viewModel.toggleFavorite() },
+                                        gaze = gaze,
                                         modifier = Modifier.pointerInput(favoriteCities) {
                                             detectHorizontalDragGestures(
                                                 onDragStart = { citySwipeDistance = 0f },

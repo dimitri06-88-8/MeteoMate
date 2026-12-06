@@ -59,6 +59,10 @@ The debug APK will be generated in `app/build/outputs/apk/debug/`.
 - WorkManager;
 - OpenWeather, Open-Meteo, and NOAA SWPC.
 
+## WeatherGaze 1.1
+
+The main weather card uses seven animated mascots that follow a finger moving across the weather screen. The optional front-camera mode requests Android camera permission only when enabled. The first activation downloads the hand landmark model from Google; camera frames are processed locally, never uploaded. Camera tracking stops when the card leaves composition or the app goes into the background. Devices without a front camera still support touch tracking.
+
 ## Security
 
 Never commit `secrets.properties`, signing keys, passwords, or built APK files. These files are already excluded by `.gitignore`.

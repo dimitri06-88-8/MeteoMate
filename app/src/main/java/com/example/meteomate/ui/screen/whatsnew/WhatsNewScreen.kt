@@ -51,6 +51,7 @@ fun WhatsNewScreen(
 ) {
     BackHandler(enabled = automatic, onBack = onClose)
     val features = listOf(
+        Triple(Icons.Rounded.Palette, "Живые погодные персонажи", "Семь объёмных персонажей реагируют на движение пальца по экрану. По желанию можно включить фронтальную камеру: распознавание руки выполняется на устройстве."),
         Triple(Icons.Rounded.DarkMode, stringResource(R.string.whats_new_dark_title), stringResource(R.string.whats_new_dark_description)),
         Triple(Icons.Rounded.Palette, stringResource(R.string.whats_new_icons_title), stringResource(R.string.whats_new_icons_description)),
         Triple(Icons.Rounded.Dashboard, stringResource(R.string.whats_new_design_title), stringResource(R.string.whats_new_design_description))
